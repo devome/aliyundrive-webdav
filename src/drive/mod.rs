@@ -3,21 +3,21 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use bytes::Bytes;
 use clap::ValueEnum;
 use dav_server::fs::{DavDirEntry, DavMetaData, FsFuture, FsResult};
 use futures_util::future::FutureExt;
 use reqwest::{
-    header::{HeaderMap, HeaderValue},
     IntoUrl, StatusCode,
+    header::{HeaderMap, HeaderValue},
 };
 use reqwest_middleware::{ClientBuilder, ClientWithMiddleware};
-use reqwest_retry::{policies::ExponentialBackoff, RetryTransientMiddleware};
-use serde::de::DeserializeOwned;
+use reqwest_retry::{RetryTransientMiddleware, policies::ExponentialBackoff};
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use tokio::{
-    sync::{oneshot, RwLock},
+    sync::{RwLock, oneshot},
     time,
 };
 use tracing::{debug, error, info, warn};
@@ -112,7 +112,9 @@ impl AliyunDrive {
             None
         };
         if refresh_token_is_empty && refresh_token_from_file.is_none() {
-            bail!("No refresh token provided! \n📝 Please specify refresh token from `--refresh-token` CLI option.");
+            bail!(
+                "No refresh token provided! \n📝 Please specify refresh token from `--refresh-token` CLI option."
+            );
         }
 
         let client = drive.clone();
@@ -184,7 +186,7 @@ impl AliyunDrive {
             .client
             .post(format!(
                 "{}/oauth/access_token",
-                &self.config.refresh_token_host
+                self.config.refresh_token_host
             ))
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .body(serde_json::to_vec(&data)?)
@@ -237,13 +239,14 @@ impl AliyunDrive {
                     };
                     // retry if command line refresh_token is invalid but we also have
                     // refresh_token from file
-                    if let Some(refresh_token_from_file) = refresh_token_from_file.as_ref() {
-                        if !should_retry && &refresh_token != refresh_token_from_file {
-                            refresh_token = refresh_token_from_file.trim().to_string();
-                            should_retry = true;
-                            // don't warn if we are gonna try refresh_token from file
-                            should_warn = false;
-                        }
+                    if let Some(refresh_token_from_file) = refresh_token_from_file.as_ref()
+                        && !should_retry
+                        && &refresh_token != refresh_token_from_file
+                    {
+                        refresh_token = refresh_token_from_file.trim().to_string();
+                        should_retry = true;
+                        // don't warn if we are gonna try refresh_token from file
+                        should_warn = false;
                     }
                     if should_retry {
                         if should_warn {
@@ -288,7 +291,7 @@ impl AliyunDrive {
             .post(url.clone())
             .bearer_auth(&access_token)
             .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .body(serde_json::to_vec(&req)?)
+            .body(serde_json::to_vec(req)?)
             .send()
             .await?;
         match res.error_for_status_ref() {
@@ -332,7 +335,7 @@ impl AliyunDrive {
                             .post(url)
                             .bearer_auth(&access_token)
                             .header(reqwest::header::CONTENT_TYPE, "application/json")
-                            .body(serde_json::to_vec(&req)?)
+                            .body(serde_json::to_vec(req)?)
                             .send()
                             .await?
                             .error_for_status()?;
@@ -518,15 +521,15 @@ impl AliyunDrive {
                 &req,
             )
             .await;
-        if let Err(err) = res {
-            if let Some(req_err) = err.downcast_ref::<reqwest::Error>() {
-                // Ignore 404 and 400 status codes
-                if !matches!(
-                    req_err.status(),
-                    Some(StatusCode::NOT_FOUND | StatusCode::BAD_REQUEST)
-                ) {
-                    return Err(err);
-                }
+        if let Err(err) = res
+            && let Some(req_err) = err.downcast_ref::<reqwest::Error>()
+        {
+            // Ignore 404 and 400 status codes
+            if !matches!(
+                req_err.status(),
+                Some(StatusCode::NOT_FOUND | StatusCode::BAD_REQUEST)
+            ) {
+                return Err(err);
             }
         }
         Ok(())
@@ -544,15 +547,15 @@ impl AliyunDrive {
                 &req,
             )
             .await;
-        if let Err(err) = res {
-            if let Some(req_err) = err.downcast_ref::<reqwest::Error>() {
-                // Ignore 404 and 400 status codes
-                if !matches!(
-                    req_err.status(),
-                    Some(StatusCode::NOT_FOUND | StatusCode::BAD_REQUEST)
-                ) {
-                    return Err(err);
-                }
+        if let Err(err) = res
+            && let Some(req_err) = err.downcast_ref::<reqwest::Error>()
+        {
+            // Ignore 404 and 400 status codes
+            if !matches!(
+                req_err.status(),
+                Some(StatusCode::NOT_FOUND | StatusCode::BAD_REQUEST)
+            ) {
+                return Err(err);
             }
         }
         Ok(())

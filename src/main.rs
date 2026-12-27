@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use anyhow::bail;
 use clap::{Parser, Subcommand};
-use dav_server::{memls::MemLs, DavHandler};
+use dav_server::{DavHandler, memls::MemLs};
 #[cfg(unix)]
 use futures_util::stream::StreamExt;
 use self_update::cargo_crate_version;
@@ -14,7 +14,7 @@ use tracing_subscriber::EnvFilter;
 use {signal_hook::consts::signal::*, signal_hook_tokio::Signals};
 
 use cache::Cache;
-use drive::{read_refresh_token, AliyunDrive, DriveConfig, DriveType};
+use drive::{AliyunDrive, DriveConfig, DriveType, read_refresh_token};
 use vfs::AliyunDriveFileSystem;
 use webdav::WebDavServer;
 
@@ -136,15 +136,15 @@ async fn main() -> anyhow::Result<()> {
     openssl_probe::init_ssl_cert_env_vars();
 
     let opt = Opt::parse();
-    if env::var("RUST_LOG").is_err() {
-        if opt.debug {
-            env::set_var("RUST_LOG", "aliyundrive_webdav=debug,reqwest=debug");
-        } else {
-            env::set_var("RUST_LOG", "aliyundrive_webdav=info,reqwest=warn");
-        }
-    }
+    let default_filter = if opt.debug {
+        "aliyundrive_webdav=debug,reqwest=debug"
+    } else {
+        "aliyundrive_webdav=info,reqwest=warn"
+    };
+    let env_filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_filter));
     tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::from_default_env())
+        .with_env_filter(env_filter)
         .with_timer(tracing_subscriber::fmt::time::time())
         .init();
 

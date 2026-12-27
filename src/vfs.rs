@@ -15,14 +15,14 @@ use dav_server::{
         ReadDirMeta,
     },
 };
-use futures_util::future::{ready, FutureExt};
+use futures_util::future::{FutureExt, ready};
 use path_slash::PathBufExt;
 use tracing::{debug, error, trace, warn};
 use zip::write::{FileOptions, ZipWriter};
 
 use crate::{
     cache::Cache,
-    drive::{model::GetFileDownloadUrlResponse, AliyunDrive, AliyunFile, DateTime, FileType},
+    drive::{AliyunDrive, AliyunFile, DateTime, FileType, model::GetFileDownloadUrlResponse},
 };
 
 #[derive(Clone)]
@@ -201,10 +201,10 @@ impl AliyunDriveFileSystem {
     }
 
     fn remove_uploading_file(&self, parent_file_id: &str, name: &str) {
-        if let Some(mut files) = self.uploading.get_mut(parent_file_id) {
-            if let Some(index) = files.iter().position(|x| x.name == name) {
-                files.swap_remove(index);
-            }
+        if let Some(mut files) = self.uploading.get_mut(parent_file_id)
+            && let Some(index) = files.iter().position(|x| x.name == name)
+        {
+            files.swap_remove(index);
         }
     }
 
@@ -671,13 +671,12 @@ impl AliyunDavFile {
             let size = self.upload_state.size;
             debug!(file_name = %self.file.name, size = size, "prepare for upload");
             if !self.file.id.is_empty() {
-                if let Some(content_hash) = self.file.content_hash.as_ref() {
-                    if let Some(sha1) = self.upload_state.sha1.as_ref() {
-                        if content_hash.eq_ignore_ascii_case(sha1) {
-                            debug!(file_name = %self.file.name, sha1 = %sha1, "skip uploading same content hash file");
-                            return Ok(false);
-                        }
-                    }
+                if let Some(content_hash) = self.file.content_hash.as_ref()
+                    && let Some(sha1) = self.upload_state.sha1.as_ref()
+                    && content_hash.eq_ignore_ascii_case(sha1)
+                {
+                    debug!(file_name = %self.file.name, sha1 = %sha1, "skip uploading same content hash file");
+                    return Ok(false);
                 }
                 if self.fs.skip_upload_same_size && self.file.size == size {
                     debug!(file_name = %self.file.name, size = size, "skip uploading same size file");
@@ -695,12 +694,7 @@ impl AliyunDavFile {
             }
             // TODO: create parent folders?
             let upload_buffer_size = self.fs.upload_buffer_size as u64;
-            let chunk_count = size / upload_buffer_size
-                + if !size.is_multiple_of(upload_buffer_size) {
-                    1
-                } else {
-                    0
-                };
+            let chunk_count = size.div_ceil(upload_buffer_size);
             self.upload_state.chunk_count = chunk_count;
             let res = self
                 .fs
@@ -1005,23 +999,53 @@ impl DavFile for AliyunDavFile {
 }
 
 fn is_url_expired(url: &str) -> bool {
-    if let Ok(oss_url) = ::url::Url::parse(url) {
-        let expires = oss_url.query_pairs().find_map(|(k, v)| {
-            if k == "x-oss-expires" {
-                if let Ok(expires) = v.parse::<u64>() {
-                    return Some(expires);
-                }
+    if let Ok(oss_url) = ::url::Url::parse(url)
+        && let Some(expires) = oss_url.query_pairs().find_map(|(k, v)| {
+            if k == "x-oss-expires"
+                && let Ok(expires) = v.parse::<u64>()
+            {
+                Some(expires)
+            } else {
+                None
             }
-            None
-        });
-        if let Some(expires) = expires {
-            let current_ts = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .expect("Time went backwards")
-                .as_secs();
-            // 预留 1 分钟
-            return current_ts >= expires - 60;
-        }
+        })
+    {
+        let current_ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("Time went backwards")
+            .as_secs();
+        // 预留 1 分钟
+        return current_ts >= expires.saturating_sub(60);
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn now_secs() -> u64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+    }
+
+    #[test]
+    fn url_expiry_handles_query_and_boundary_values() {
+        assert!(!is_url_expired("not a url"));
+        assert!(!is_url_expired("https://example.com/file"));
+        assert!(!is_url_expired(
+            "https://example.com/file?x-oss-expires=invalid"
+        ));
+        assert!(is_url_expired(&format!(
+            "https://example.com/file?x-oss-expires={}",
+            now_secs() - 120
+        )));
+        assert!(!is_url_expired(&format!(
+            "https://example.com/file?foo=1&x-oss-expires={}",
+            now_secs() + 3600
+        )));
+        assert!(is_url_expired("https://example.com/file?x-oss-expires=30"));
+    }
 }

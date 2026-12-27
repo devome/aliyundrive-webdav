@@ -39,7 +39,7 @@ impl QrCodeScanner {
             if self.drive_config.client_id.is_none() || self.drive_config.client_secret.is_none() {
                 format!(
                     "{}/oauth/authorize/qrcode",
-                    &self.drive_config.refresh_token_host
+                    self.drive_config.refresh_token_host
                 )
             } else {
                 "https://openapi.aliyundrive.com/oauth/authorize/qrcode".to_string()
@@ -67,7 +67,7 @@ impl QrCodeScanner {
             if self.drive_config.client_id.is_none() || self.drive_config.client_secret.is_none() {
                 format!(
                     "{}/oauth/access_token",
-                    &self.drive_config.refresh_token_host
+                    self.drive_config.refresh_token_host
                 )
             } else {
                 "https://openapi.aliyundrive.com/oauth/access_token".to_string()

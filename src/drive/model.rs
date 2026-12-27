@@ -3,7 +3,7 @@ use std::ops;
 use std::time::SystemTime;
 
 use serde::{Deserialize, Deserializer, Serialize};
-use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct RefreshTokenResponse {

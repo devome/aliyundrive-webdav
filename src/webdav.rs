@@ -6,9 +6,9 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use anyhow::Result;
-use dav_server::{body::Body, DavConfig, DavHandler};
-use headers::{authorization::Basic, Authorization, HeaderMapExt};
-use hyper::{service::Service, Request, Response};
+use dav_server::{DavConfig, DavHandler, body::Body};
+use headers::{Authorization, HeaderMapExt, authorization::Basic};
+use hyper::{Request, Response, service::Service};
 use tracing::{error, info};
 
 #[cfg(feature = "rustls-tls")]
@@ -21,8 +21,8 @@ use {
     std::path::Path,
     std::sync::Arc,
     tls_listener::{SpawningHandshakes, TlsListener},
-    tokio_rustls::rustls::{Certificate, PrivateKey, ServerConfig},
     tokio_rustls::TlsAcceptor,
+    tokio_rustls::rustls::{Certificate, PrivateKey, ServerConfig},
 };
 
 pub struct WebDavServer {
@@ -185,7 +185,7 @@ fn tls_acceptor(key: &Path, cert: &Path) -> anyhow::Result<TlsAcceptor> {
 
 #[cfg(feature = "rustls-tls")]
 fn private_keys(rd: &mut dyn io::BufRead) -> Result<Vec<Vec<u8>>, io::Error> {
-    use rustls_pemfile::{read_one, Item};
+    use rustls_pemfile::{Item, read_one};
 
     let mut keys = Vec::<Vec<u8>>::new();
     loop {

@@ -2,16 +2,15 @@ use std::env;
 use std::time::Duration;
 
 use axum::{
+    Router,
     body::Body,
     extract::{Json, State},
     http::{HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     routing::post,
-    Router,
 };
 use reqwest::Client;
 use serde::Deserialize;
-use tokio;
 
 #[derive(Deserialize)]
 struct QrCodeRequest {
@@ -40,24 +39,24 @@ async fn main() {
         .read_timeout(Duration::from_secs(30))
         .build()
         .unwrap();
-    
+
     // Create the application state
     let state = AppState { client };
-    
+
     let app = Router::new()
         .route("/oauth/authorize/qrcode", post(qrcode))
         .route("/oauth/access_token", post(access_token))
         .with_state(state);
 
     let addr = "0.0.0.0:8080";
-    println!("Server running on {}", addr);
+    println!("Server running on {addr}");
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
     axum::serve(listener, app).await.unwrap();
 }
 
 async fn qrcode(
     State(state): State<AppState>,
-    Json(payload): Json<QrCodeRequest>
+    Json(payload): Json<QrCodeRequest>,
 ) -> Result<impl IntoResponse, StatusCode> {
     let client_id = env::var("ALIYUNDRIVE_CLIENT_ID").unwrap_or_default();
     let client_secret = env::var("ALIYUNDRIVE_CLIENT_SECRET").unwrap_or_default();
@@ -92,7 +91,7 @@ async fn qrcode(
                 .body(Body::from(body))
                 .unwrap())
         }
-        Err(_) => return Err(StatusCode::INTERNAL_SERVER_ERROR),
+        Err(_) => Err(StatusCode::INTERNAL_SERVER_ERROR),
     }
 }
 
@@ -137,6 +136,6 @@ async fn access_token(
                 .body(Body::from(body))
                 .unwrap())
         }
-        Err(_) => return Err(StatusCode::INTERNAL_SERVER_ERROR),
+        Err(_) => Err(StatusCode::INTERNAL_SERVER_ERROR),
     }
 }
